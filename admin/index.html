@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Week Buddy admin</title>
+<style>
+  :root{--bg:#F8FAFC;--card:#fff;--ink:#0B0F19;--ink2:#475569;--line:#E2E8F0;--acc:#4F52B8;--acc-ink:#fff;--warn:#B45309;--bad:#B91C1C;--ok:#15803D}
+  @media (prefers-color-scheme:dark){:root{--bg:#0B0F19;--card:#111827;--ink:#F1F5F9;--ink2:#94A3B8;--line:#1F2937;--acc:#8F93FF;--acc-ink:#0B0F19;--warn:#F59E0B;--bad:#F87171;--ok:#4ADE80}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:24px 16px 64px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+  h1{font-size:20px;margin:0;font-weight:650}
+  h2{font-size:16px;margin:0 0 12px;font-weight:600}
+  .muted{color:var(--ink2)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .tile b{display:block;font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
+  .tile span{color:var(--ink2);font-size:13px}
+  label{display:block;font-size:13px;color:var(--ink2);margin:10px 0 4px}
+  input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+  input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+  button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer;transition:background .15s}
+  button.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+  button:hover{filter:brightness(.97)}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top}
+  th{color:var(--ink2);font-weight:500;font-size:13px}
+  .scroll{overflow-x:auto;max-height:520px;overflow-y:auto}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .tabs button[aria-selected="true"]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+  pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font-size:12.5px;white-space:pre-wrap}
+  .err{color:var(--bad)} .okc{color:var(--ok)} .warnc{color:var(--warn)}
+  .pill{display:inline-block;padding:1px 8px;border-radius:6px;border:1px solid var(--line);font-size:12px;color:var(--ink2)}
+  .chart{position:relative}
+  .chart svg{display:block;width:100%;height:160px}
+  .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none}
+  ol li{margin-bottom:6px}
+  .hide{display:none}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .loader{color:var(--ink2);padding:24px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Week Buddy admin</h1>
+    <div class="row"><span id="who" class="muted"></span><button id="out" class="hide">Sign out</button></div>
+  </header>
+
+  <!-- Sign-in -->
+  <section id="signin" class="card hide" style="max-width:380px">
+    <h2>Sign in</h2>
+    <p class="muted" style="margin:0">Use your own Week Buddy account.</p>
+    <form id="form">
+      <label for="u">Username</label><input id="u" autocomplete="username" required>
+      <label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required>
+      <p id="signErr" class="err" role="alert"></p>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <!-- Missing config -->
+  <section id="noconfig" class="card hide">
+    <h2>Not connected yet</h2>
+    <p>This page still needs the app's Firebase web settings (the same public ones the app uses). Claude fills them in from the app's files when your PC is on.</p>
+  </section>
+
+  <!-- Not admin yet -->
+  <section id="notadmin" class="card hide">
+    <h2>One step left: make this account the admin</h2>
+    <p>You are signed in, but Firebase doesn't let this account see everyone yet. That lock is on purpose: only the account named in the rules can open this page.</p>
+    <p>Your account id: <code id="myUid"></code></p>
+    <p><b>Open your rules first:</b> <a href="https://console.firebase.google.com/project/my-week-planner-a0ca5/firestore/rules" target="_blank" rel="noopener">Firebase console &gt; Firestore Database &gt; Rules</a>. Press Ctrl+F and search for <code>isAdmin</code>.</p>
+    <p><b>If you find it</b> (your calls rules already have the admin part):</p>
+    <ol>
+      <li>Press <b>Copy my id</b> below.</li>
+      <li>In the line with <code>function isAdmin()</code>, select the text between the two <code>'</code> marks at the end (for example <code>YOUR_ACCOUNT_ID</code>) and paste over it.</li>
+      <li>Press <b>Publish</b>, wait a minute, then press <b>Try again</b> here.</li>
+    </ol>
+    <p><b>If you don't find it:</b></p>
+    <ol>
+      <li>Press <b>Copy rules</b> below.</li>
+      <li>Find the line <code>match /databases/{database}/documents {</code> near the top. Click at the end of it and press Enter.</li>
+      <li>Paste (Ctrl+V). Don't change anything else.</li>
+      <li>Press <b>Publish</b>, wait a minute, then press <b>Try again</b> here.</li>
+    </ol>
+    <div class="row" style="margin-bottom:10px"><button class="primary" id="copyId">Copy my id</button><button id="copyRules">Copy rules</button><button id="retry">Try again</button><span id="copied" class="okc"></span></div>
+    <pre id="rulesBox"></pre>
+  </section>
+
+  <!-- Dashboard -->
+  <main id="dash" class="hide">
+    <div class="grid" id="tiles"></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="accounts" aria-selected="true">Accounts</button>
+      <button role="tab" data-tab="classes">Classes</button>
+      <button role="tab" data-tab="progress">Progress</button>
+      <button role="tab" data-tab="reports">Reported posts</button>
+      <button role="tab" data-tab="calls">Call reports</button>
+      <button role="tab" data-tab="money">Plans and AI costs</button>
+    </nav>
+
+    <section data-panel="accounts">
+      <div class="card">
+        <h2>New accounts, last 30 days</h2>
+        <div class="chart" id="chart"><svg id="svg" role="img" aria-label="New accounts per day"></svg><div class="tip" id="tip"></div></div><div id="axis" class="muted" style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">All accounts</h2><input id="search" placeholder="Search username or name" style="max-width:260px"></div>
+        <div class="scroll"><table><thead><tr><th>Username</th><th>Name</th><th>Joined</th><th>XP</th><th>Classes</th><th>Cafe Plus</th></tr></thead><tbody id="accRows"></tbody></table></div>
+      </div>
+    </section>
+
+    <section data-panel="classes" class="hide">
+      <div class="card"><h2>Classes</h2>
+        <div class="scroll"><table><thead><tr><th>Class</th><th>Teacher</th><th>Students</th><th>Assignments</th><th>Feed</th><th>Reported posts</th></tr></thead><tbody id="classRows"></tbody></table></div>
+      </div>
+    </section>
+
+    <section data-panel="progress" class="hide">
+      <div class="card"><h2>Most XP</h2>
+        <p class="muted" style="margin-top:0">From the checked XP count (it grows by at most 150 a day, so it can't be cheated much).</p>
+        <div class="scroll"><table><thead><tr><th>#</th><th>Username</th><th>XP</th><th>Today</th><th>Last active</th></tr></thead><tbody id="xpRows"></tbody></table></div>
+      </div>
+    </section>
+
+    <section data-panel="reports" class="hide">
+      <div class="card"><h2>Reported class posts</h2>
+        <p class="muted" style="margin-top:0">Posts students reported are hidden from the class until the teacher looks at them. This page only shows them; the teacher decides.</p>
+        <div class="scroll"><table><thead><tr><th>Class</th><th>Written by</th><th>Text</th><th>Reports</th><th>When</th></tr></thead><tbody id="repRows"></tbody></table></div>
+      </div>
+    </section>
+
+    <section data-panel="calls" class="hide">
+      <div class="card"><h2>Reports from calls and chats</h2>
+        <p class="muted" style="margin-top:0">Someone pressed Report about another person. If it sounds serious, talk to the child's parents. If someone may be in danger, call the police. Nothing here is recorded: you see the reason they picked, not what was said.</p>
+        <p id="callsOff" class="warnc hide">Firebase doesn't let you read these yet. Add this line right under the line with <code>function isAdmin()</code> in the rules, then publish:<br><code>match /callReports/{id} { allow read: if isAdmin(); }</code></p>
+        <div class="scroll"><table><thead><tr><th>When</th><th>About</th><th>What happened</th><th>Reported by</th><th>Reports about this person</th></tr></thead><tbody id="callRows"></tbody></table></div>
+      </div>
+    </section>
+
+    <section data-panel="money" class="hide">
+      <div class="card" id="money"></div>
+    </section>
+
+    <p class="muted" style="font-size:13px">This page never reads diaries, notes, chats, own tasks, parent views or synced planner data. Firebase's rules block that too, even for the admin.</p>
+  </main>
+
+  <p id="loading" class="loader">Loading…</p>
+  <p id="loadErr" class="err" role="alert"></p>
+</div>
+
+<script type="module">
+// ---- Settings ----------------------------------------------------------------------------------------------------
+// The app's Firebase web settings. They are public (every copy of the app has them), not a secret key.
+const FIREBASE = {
+  apiKey: "AIzaSyDtQFZv9aEzewTTQLTkeKZetLBoheJ1JZg",   // same public value as the app (assets/backend-config.js)
+  authDomain: "my-week-planner-a0ca5.firebaseapp.com",
+  projectId: "my-week-planner-a0ca5",
+  appId: "1:1033756443225:web:fed4d81e8dd0cb06aa2748",
+};
+const ACCOUNT_DOMAIN = "@users.myweekplanner.app";
+// The Cloudflare Worker's address, once it is set up (e.g. https://pip.NAME.workers.dev). Empty = not set up yet.
+const WORKER_URL = "https://pip.noto-buddy.workers.dev";
+const SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
+
+const $ = (id) => document.getElementById(id);
+const show = (id, on = true) => $(id).classList.toggle("hide", !on);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtN = (n) => Number(n || 0).toLocaleString("en-GB");
+function toDate(v) {
+  if (!v) return null;
+  if (typeof v.toDate === "function") return v.toDate();
+  if (typeof v === "number") return new Date(v < 1e12 ? v * 1000 : v);
+  const d = new Date(v); return isNaN(d) ? null : d;
+}
+const fmtD = (d) => (d ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "–");
+
+function rulesFor(uid) {
+  return `    // ---- Admin page (read only). Only this one account. Never sync, chats, diary, notes or parent views. ----
+    function isAdmin() { return request.auth != null && request.auth.uid == '${uid}'; }
+    match /users/{uid} { allow list: if isAdmin(); }
+    match /classrooms/{classId} { allow read: if isAdmin(); }
+    match /classrooms/{classId}/assignments/{id} { allow list: if isAdmin(); }
+    match /classrooms/{classId}/posts/{postId} { allow read: if isAdmin(); }
+    match /xpCount/{uid} { allow read: if isAdmin(); }
+    match /entitlements/{uid} { allow read: if isAdmin(); }
+    match /callReports/{id} { allow read: if isAdmin(); }
+`;
+}
+
+if (!FIREBASE.apiKey) { show("loading", false); show("noconfig"); throw new Error("no config"); }
+
+let initializeApp, A, F;
+try {
+  [{ initializeApp }, A, F] = await Promise.all([
+    import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js"),
+  ]);
+} catch (e) {
+  show("loading", false);
+  $("loadErr").textContent = "Couldn't load Firebase. Check the internet connection and reload.";
+  throw e;
+}
+const app = initializeApp(FIREBASE);
+const auth = A.getAuth(app);
+const db = F.getFirestore(app);
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("signErr").textContent = "";
+  const name = $("u").value.trim().toLowerCase();
+  try { await A.signInWithEmailAndPassword(auth, name + ACCOUNT_DOMAIN, $("p").value); $("p").value = ""; }
+  catch (err) { $("signErr").textContent = "That didn't work. Check the username and password."; }
+});
+$("out").onclick = () => A.signOut(auth);
+$("retry").onclick = () => load(auth.currentUser);
+$("copyId").onclick = async () => {
+  try { await navigator.clipboard.writeText($("myUid").textContent); $("copied").textContent = "Id copied"; }
+  catch (e) { $("copied").textContent = "Select the id above and copy it"; }
+};
+$("copyRules").onclick = async () => {
+  try { await navigator.clipboard.writeText($("rulesBox").textContent); $("copied").textContent = "Copied"; }
+  catch (e) { $("copied").textContent = "Select the text below and copy it"; }
+};
+document.querySelectorAll("[role=tab]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[role=tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("hide", p.dataset.panel !== b.dataset.tab));
+});
+
+A.onAuthStateChanged(auth, (user) => {
+  ["signin", "notadmin", "dash"].forEach((id) => show(id, false));
+  $("loadErr").textContent = "";
+  show("out", !!user);
+  $("who").textContent = user ? String(user.email || "").replace(ACCOUNT_DOMAIN, "") : "";
+  if (!user) { show("loading", false); show("signin"); return; }
+  load(user);
+});
+
+async function all(path, ...q) {
+  const ref = F.collection(db, ...path);
+  return (await F.getDocs(q.length ? F.query(ref, ...q) : ref)).docs;
+}
+
+async function load(user) {
+  show("loading"); show("notadmin", false); show("dash", false);
+  let users;
+  try { users = await all(["users"], F.limit(5000)); }
+  catch (e) {
+    show("loading", false);
+    if (e.code === "permission-denied") {
+      $("myUid").textContent = user.uid;
+      $("rulesBox").textContent = rulesFor(user.uid);
+      show("notadmin");
+    } else $("loadErr").textContent = "Couldn't load: " + e.message;
+    return;
+  }
+  try {
+    const [classes, xp, ent] = await Promise.all([
+      all(["classrooms"], F.limit(2000)), all(["xpCount"], F.limit(5000)), all(["entitlements"], F.limit(5000)),
+    ]);
+    const perClass = await Promise.all(classes.map(async (c) => {
+      const [asg, rep] = await Promise.all([
+        F.getCountFromServer(F.collection(db, "classrooms", c.id, "assignments")).then((s) => s.data().count).catch(() => null),
+        all(["classrooms", c.id, "posts"], F.where("hidden", "==", true), F.limit(200)).catch(() => []),
+      ]);
+      return { c, asg, rep };
+    }));
+    let calls = null; // null = the rules don't allow it yet
+    try { calls = (await all(["callReports"], F.orderBy("at", "desc"), F.limit(500))).map((d) => d.data()); }
+    catch (e) { if (e.code !== "permission-denied") throw e; }
+    render(users, perClass, xp, ent, calls);
+    show("loading", false); show("dash");
+  } catch (e) { show("loading", false); $("loadErr").textContent = "Couldn't load everything: " + e.message; }
+}
+
+const REASON = { mean: "Mean or bullying", scary: "Scary or not okay for kids", private: "Asked for private things", stranger: "Not who they say they are", other: "Something else" };
+function render(users, perClass, xpDocs, entDocs, calls) {
+  const byUid = {}, names = {};
+  users.forEach((d) => { const u = d.data(); byUid[d.id] = u; names[d.id] = u.username || u.name || d.id.slice(0, 6); });
+  const xp = {}; xpDocs.forEach((d) => (xp[d.id] = d.data()));
+  const plus = new Set(entDocs.filter((d) => d.data().cafePlus).map((d) => d.id));
+  const classesOf = {}; let students = 0; const teachers = new Set(); const reports = [];
+  perClass.forEach(({ c, rep }) => {
+    const k = c.data(); teachers.add(k.teacherUid); students += (k.students || []).length;
+    (classesOf[k.teacherUid] ||= []).push(k.name + " (teacher)");
+    (k.students || []).forEach((s) => (classesOf[s] ||= []).push(k.name));
+    rep.forEach((p) => reports.push({ cls: k.name, ...p.data() }));
+  });
+  const now = Date.now(), week = users.filter((d) => { const t = toDate(d.data().createdAt); return t && now - t < 7 * 864e5; }).length;
+  const today = new Date().toISOString().slice(0, 10);
+  const activeToday = Object.values(xp).filter((x) => String(toDate(x.at)?.toISOString()).slice(0, 10) === today).length;
+
+  $("tiles").innerHTML = [
+    [users.length, "Accounts"], [week, "New this week"], [activeToday, "Earned XP today"],
+    [perClass.length, "Classes"], [teachers.size, "Teachers"], [students, "Students in classes"],
+    [plus.size, "Cafe Plus"], [reports.length, "Reported posts"], [calls ? calls.length : "–", "Call reports"],
+  ].map(([n, t]) => `<div class="tile"><b>${typeof n === "number" ? fmtN(n) : n}</b><span>${t}</span></div>`).join("");
+
+  // accounts
+  const rows = users.map((d) => ({ uid: d.id, ...d.data(), joined: toDate(d.data().createdAt) }))
+    .sort((a, b) => (b.joined || 0) - (a.joined || 0));
+  const draw = () => {
+    const q = $("search").value.trim().toLowerCase();
+    $("accRows").innerHTML = rows.filter((r) => !q || String(r.username).toLowerCase().includes(q) || String(r.name).toLowerCase().includes(q))
+      .map((r) => `<tr><td>${esc(r.username)}</td><td>${esc(r.name)}</td><td>${fmtD(r.joined)}</td><td>${fmtN(xp[r.uid]?.xp)}</td>` +
+        `<td>${esc((classesOf[r.uid] || []).join(", ") || "–")}</td><td>${plus.has(r.uid) ? "Yes" : "–"}</td></tr>`).join("")
+      || `<tr><td colspan="6" class="muted">No accounts match.</td></tr>`;
+  };
+  $("search").oninput = draw; draw();
+  chart(rows);
+
+  // classes
+  $("classRows").innerHTML = perClass.map(({ c, asg, rep }) => {
+    const k = c.data(), feed = k.features && k.features.feed;
+    return `<tr><td>${esc(k.name)}</td><td>${esc(names[k.teacherUid] || "–")}</td><td>${fmtN((k.students || []).length)}</td>` +
+      `<td>${asg == null ? "–" : fmtN(asg)}</td><td>${feed ? '<span class="pill">On</span>' : "Off"}</td><td>${rep.length ? `<span class="warnc">${rep.length}</span>` : "0"}</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="muted">No classes yet.</td></tr>`;
+
+  // progress
+  $("xpRows").innerHTML = Object.entries(xp).sort((a, b) => (b[1].xp || 0) - (a[1].xp || 0)).slice(0, 100)
+    .map(([uid, x], i) => { const at = toDate(x.at); const isToday = at && at.toISOString().slice(0, 10) === today;
+      return `<tr><td>${i + 1}</td><td>${esc(names[uid] || uid.slice(0, 6))}</td><td>${fmtN(x.xp)}</td><td>${isToday ? fmtN(x.got) : "0"}</td><td>${fmtD(at)}</td></tr>`; })
+    .join("") || `<tr><td colspan="5" class="muted">No XP yet.</td></tr>`;
+
+  // reports
+  $("repRows").innerHTML = reports.sort((a, b) => (toDate(b.at) || 0) - (toDate(a.at) || 0))
+    .map((r) => `<tr><td>${esc(r.cls)}</td><td>${esc(r.authorName)}</td><td>${esc(r.text)}</td><td>${(r.reportedBy || []).length}</td><td>${fmtD(toDate(r.at))}</td></tr>`)
+    .join("") || `<tr><td colspan="5" class="muted">Nothing reported. Good.</td></tr>`;
+
+  // reports from calls and chats
+  show("callsOff", !calls);
+  const about = {}; (calls || []).forEach((r) => (about[r.about] ||= new Set()).add(r.from));
+  $("callRows").innerHTML = (calls || []).map((r) => { const n = about[r.about].size, at = toDate(r.at);
+    return `<tr><td>${at ? esc(at.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })) : "–"}</td><td>${esc(names[r.about] || String(r.about).slice(0, 6))}</td><td>${esc(REASON[r.reason] || "–")}</td>` +
+      `<td>${esc(names[r.from] || String(r.from).slice(0, 6))}</td><td>${n > 1 ? `<span class="warnc">from ${n} people</span>` : "from 1 person"}</td></tr>`; }).join("")
+    || (calls ? `<tr><td colspan="5" class="muted">No reports.</td></tr>` : "");
+
+  money();
+}
+
+function chart(rows) {
+  const days = [], counts = {};
+  for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); days.push(d); counts[d] = 0; }
+  rows.forEach((r) => { if (r.joined) { const k = r.joined.toISOString().slice(0, 10); if (k in counts) counts[k]++; } });
+  const max = Math.max(1, ...days.map((d) => counts[d]));
+  const W = 600, H = 160, pad = 2, bw = (W - 2) / days.length;
+  const css = getComputedStyle(document.documentElement);
+  const acc = css.getPropertyValue("--acc").trim(), line = css.getPropertyValue("--line").trim();
+  let s = `<line x1="0" y1="${H - pad}" x2="${W}" y2="${H - pad}" stroke="${line}"/>`;
+  days.forEach((d, i) => {
+    const h = (counts[d] / max) * (H - pad - 14), x = i * bw + 1, y = H - pad - h;
+    if (h > 0) s += `<path d="M${x + 1},${H - pad} V${y + 4} q0,-4 4,-4 h${bw - 10} q4,0 4,4 V${H - pad} Z" fill="${acc}"/>`;
+    s += `<rect x="${x}" y="0" width="${bw}" height="${H - pad}" fill="transparent" data-i="${i}"/>`;
+  });
+  const fmtDay = (d) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+  $("axis").innerHTML = `<span>${fmtDay(days[0])}</span><span>Highest day: ${max}</span><span>Today</span>`;
+  const svg = $("svg"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("preserveAspectRatio", "none"); svg.innerHTML = s;
+  const tip = $("tip");
+  svg.onmousemove = (e) => {
+    const i = e.target.dataset && e.target.dataset.i; if (i == null) { tip.style.display = "none"; return; }
+    const d = days[i]; tip.textContent = `${new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}: ${counts[d]} new`;
+    const r = $("chart").getBoundingClientRect(); tip.style.display = "block";
+    tip.style.left = Math.min(e.clientX - r.left + 10, r.width - 120) + "px"; tip.style.top = (e.clientY - r.top - 30) + "px";
+  };
+  svg.onmouseleave = () => (tip.style.display = "none");
+}
+
+async function money() {
+  const box = $("money");
+  if (!WORKER_URL) {
+    box.innerHTML = `<h2>Plans and AI costs</h2><p>Not connected yet. The shop is off for the launch, and the cloud helper (Cloudflare Worker) isn't set up.</p>
+      <p class="muted">Once it is, this shows how many people have Starter or Premium, whether Stripe is in test mode, and how much AI was used today and this month against the hard limit.</p>`;
+    return;
+  }
+  box.innerHTML = "<h2>Plans and AI costs</h2><p class='muted'>Loading…</p>";
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const r = await fetch(WORKER_URL.replace(/\/$/, "") + "/admin", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: "{}" });
+    if (r.status === 403) { box.innerHTML = "<h2>Plans and AI costs</h2><p>The Worker doesn't know this account is the admin yet. Add the Text variable ADMIN_UID in Cloudflare (see the guide).</p>"; return; }
+    if (!r.ok) throw new Error("Worker answered " + r.status);
+    const m = await r.json();
+    const pct = m.monthCap ? Math.round((m.monthTokens / m.monthCap) * 100) : 0;
+    box.innerHTML = `<h2>Plans and AI costs</h2>
+      <p>Stripe: <b class="${m.mode === "live" ? "warnc" : "okc"}">${m.mode === "live" ? "LIVE (real money)" : "test mode"}</b> · Shop ${m.shopReady ? "set up" : "not set up"}</p>
+      <div class="grid">
+        <div class="tile"><b>${fmtN(m.active.starter)}</b><span>Starter (1.99 EUR)</span></div>
+        <div class="tile"><b>${fmtN(m.active.premium)}</b><span>Premium (2.99 EUR)</span></div>
+        <div class="tile"><b>${fmtN(m.cancelling)}</b><span>Cancelled, running out</span></div>
+        <div class="tile"><b>${m.revenueMonth.toFixed(2)} EUR</b><span>Plans per month, before fees</span></div>
+        <div class="tile"><b>${fmtN(m.todayTokens)}</b><span>AI tokens today (${fmtN(m.todayAccounts)} people)</span></div>
+        <div class="tile"><b>${pct}%</b><span>of monthly AI limit (${fmtN(m.monthTokens)} of ${fmtN(m.monthCap)})</span></div>
+      </div>
+      <div class="scroll"><table><thead><tr><th>Account</th><th>Plan</th><th>Paid until</th><th>Ends</th><th>Mode</th></tr></thead><tbody>${
+        m.plans.map((p) => `<tr><td>${esc(p.uid.slice(0, 8))}</td><td>${esc(p.plan)}</td><td>${fmtD(toDate(p.until))}</td><td>${p.ends ? fmtD(toDate(p.ends)) : "–"}</td><td>${p.live ? "live" : "test"}</td></tr>`).join("")
+        || `<tr><td colspan="5" class="muted">No plans yet.</td></tr>`}</tbody></table></div>`;
+  } catch (e) { box.innerHTML = `<h2>Plans and AI costs</h2><p class="err">Couldn't reach the Worker: ${esc(e.message)}</p>`; }
+}
+</script>
+</body>
+</html>
